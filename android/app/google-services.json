@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "610057185564",
+    "project_id": "presentechpm",
+    "storage_bucket": "presentechpm.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:610057185564:android:3d8ef6569667bc974c32d9",
+        "android_client_info": {
+          "package_name": "com.example.presentech"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvCfz4J2ykSWFgf_-xhIlmVfIHh_zCRBk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
