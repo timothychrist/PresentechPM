@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:presentech/core/constants/app_colors.dart';
 import 'package:presentech/shared/widgets/app_card.dart';
@@ -7,20 +8,46 @@ import 'package:presentech/shared/widgets/status_pill.dart';
 import 'package:presentech/shared/widgets/top_bar.dart';
 import 'package:presentech/features/profile/widgets/profile_row.dart';
 
+import 'package:presentech/features/profile/profile_service.dart';
 import 'package:presentech/features/auth/login_page.dart';
 import 'package:presentech/features/auth/auth_service.dart';
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  final ProfileService _profileService = ProfileService();
+
+  late Future<Map<String, dynamic>?> _profileFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  void _loadProfile() {
+    _profileFuture = _profileService.getEmployeeProfile();
+  }
+
+  Future<void> _refreshProfile() async {
+    setState(() {
+      _loadProfile();
+    });
+
+    await _profileFuture;
+  }
 
   Future<void> _logout(BuildContext context) async {
     try {
-      // Mengakhiri sesi Firebase Authentication
       await AuthService().logout();
 
       if (!context.mounted) return;
 
-      // Kembali ke halaman login dan menghapus halaman sebelumnya
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
@@ -68,15 +95,41 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+  String _getText(
+      Map<String, dynamic> data,
+      String key, {
+        String fallback = '-',
+      }) {
+    final value = data[key];
+
+    if (value == null || value.toString().trim().isEmpty) {
+      return fallback;
+    }
+
+    return value.toString();
+  }
+
+  Widget _buildProfileContent(
+      Map<String, dynamic>? profile,
+      ) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    final data = profile ?? <String, dynamic>{};
+
+    final name = _getText(data, 'name', fallback: 'Nama belum diisi');
+    final nim = _getText(data, 'nim');
+    final email = _getText(
+      data,
+      'email',
+      fallback: user?.email ?? '-',
+    );
+    final department = _getText(data, 'department');
+    final position = _getText(data, 'position');
+
+    final isActive = data['isActive'] == true;
+
+    return Column(
       children: [
-        const AppTopBar(),
-
-        const SizedBox(height: 22),
-
         // Kartu profil pengguna
         appCard(
           child: Column(
@@ -93,10 +146,10 @@ class ProfilePage extends StatelessWidget {
 
               const SizedBox(height: 10),
 
-              const Text(
-                'Timothy Christopher Suryadi',
+              Text(
+                name,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: ink,
@@ -105,9 +158,10 @@ class ProfilePage extends StatelessWidget {
 
               const SizedBox(height: 4),
 
-              const Text(
-                'Karyawan • Teknik Informatika',
-                style: TextStyle(
+              Text(
+                '$position • $department',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
                   fontSize: 11,
                   color: muted,
                 ),
@@ -115,35 +169,41 @@ class ProfilePage extends StatelessWidget {
 
               const SizedBox(height: 12),
 
-              const StatusPill('Akun Aktif', green),
+              StatusPill(
+                isActive ? 'Akun Aktif' : 'Akun Tidak Aktif',
+                isActive ? green : red,
+              ),
             ],
           ),
         ),
 
         const SizedBox(height: 17),
 
-        const Text(
-          'Informasi Pengguna',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-            color: ink,
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Informasi Pengguna',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
           ),
         ),
 
         const SizedBox(height: 9),
 
-        // Informasi pengguna
+        // Informasi pengguna dari Firestore
         appCard(
-          child: const Column(
+          child: Column(
             children: [
               ProfileRow(
                 icon: Icons.badge_outlined,
-                label: 'Nomor Induk Karyawan',
-                value: '20240801256',
+                label: 'Nomor Induk Mahasiswa',
+                value: nim,
               ),
 
-              Divider(
+              const Divider(
                 color: line,
                 height: 20,
               ),
@@ -151,10 +211,10 @@ class ProfilePage extends StatelessWidget {
               ProfileRow(
                 icon: Icons.email_outlined,
                 label: 'Email',
-                value: 'timothy.suryadi@esaunggul.ac.id',
+                value: email,
               ),
 
-              Divider(
+              const Divider(
                 color: line,
                 height: 20,
               ),
@@ -162,10 +222,10 @@ class ProfilePage extends StatelessWidget {
               ProfileRow(
                 icon: Icons.apartment,
                 label: 'Departemen',
-                value: 'Teknik Informatika',
+                value: department,
               ),
 
-              Divider(
+              const Divider(
                 color: line,
                 height: 20,
               ),
@@ -173,11 +233,24 @@ class ProfilePage extends StatelessWidget {
               ProfileRow(
                 icon: Icons.work_outline,
                 label: 'Jabatan',
-                value: 'Staff / Mahasiswa',
+                value: position,
               ),
             ],
           ),
         ),
+
+        if (profile == null) ...[
+          const SizedBox(height: 12),
+          const Text(
+            'Data profil belum tersedia di Firestore. '
+                'Silakan hubungi admin HR.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11,
+              color: muted,
+            ),
+          ),
+        ],
 
         const SizedBox(height: 18),
 
@@ -198,6 +271,81 @@ class ProfilePage extends StatelessWidget {
             ),
             minimumSize: const Size.fromHeight(46),
           ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+      children: [
+        const AppTopBar(),
+
+        const SizedBox(height: 22),
+
+        FutureBuilder<Map<String, dynamic>?>(
+          future: _profileFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: navy,
+                  ),
+                ),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return appCard(
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: red,
+                      size: 35,
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Gagal memuat profil',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: ink,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      '${snapshot.error}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: muted,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _refreshProfile,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Coba Lagi'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        _showLogoutConfirmation(context);
+                      },
+                      icon: const Icon(Icons.logout, size: 17),
+                      label: const Text('Logout'),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return _buildProfileContent(snapshot.data);
+          },
         ),
       ],
     );
