@@ -6,8 +6,11 @@ import 'package:presentech/core/constants/app_colors.dart';
 import 'package:presentech/core/theme/input_styles.dart';
 import 'package:presentech/shared/widgets/field_label.dart';
 import 'package:presentech/core/utils/snackbar.dart';
+
 import 'package:presentech/features/shell/main_shell.dart';
+import 'package:presentech/features/admin/admin_shell.dart';
 import 'package:presentech/features/auth/auth_service.dart';
+import 'package:presentech/features/auth/role_service.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -24,14 +27,9 @@ class _LoginPageState extends State<LoginPage> {
   bool obscure = true;
   bool isLoading = false;
 
-  // Firebase Login
   Future<void> _login() async {
     if (email.text.trim().isEmpty || pass.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Email dan password wajib diisi'),
-        ),
-      );
+      showAppMessage(context, 'Email dan password wajib diisi.');
       return;
     }
 
@@ -43,14 +41,25 @@ class _LoginPageState extends State<LoginPage> {
         password: pass.text,
       );
 
+      final role = await RoleService().getCurrentUserRole();
+
       if (!mounted) return;
 
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const MainShell(),
-        ),
-      );
+      if (role == 'admin') {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const AdminShell(),
+          ),
+        );
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const MainShell(),
+          ),
+        );
+      }
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
 
@@ -59,39 +68,33 @@ class _LoginPageState extends State<LoginPage> {
       switch (e.code) {
         case 'user-not-found':
         case 'invalid-credential':
+        case 'wrong-password':
           message = 'Email atau password salah.';
           break;
-
-        case 'wrong-password':
-          message = 'Password yang kamu masukkan salah.';
-          break;
-
         case 'invalid-email':
           message = 'Format email tidak valid.';
           break;
-
         case 'too-many-requests':
           message = 'Terlalu banyak percobaan. Coba lagi nanti.';
           break;
-
         case 'network-request-failed':
           message = 'Periksa koneksi internet kamu.';
           break;
-
         default:
           message = 'Login gagal: ${e.message ?? e.code}';
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      showAppMessage(context, message);
     } catch (e) {
+      // Jika login berhasil tetapi data role tidak valid,
+      // jangan biarkan akun tertinggal dalam keadaan login.
+      await FirebaseAuth.instance.signOut();
+
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Terjadi kesalahan: $e'),
-        ),
+      showAppMessage(
+        context,
+        'Tidak dapat membuka akun: $e',
       );
     } finally {
       if (mounted) {
@@ -124,7 +127,6 @@ class _LoginPageState extends State<LoginPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 34),
-
                   Center(
                     child: Container(
                       width: 58,
@@ -140,9 +142,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 12),
-
                   const Text(
                     'PresenTech',
                     textAlign: TextAlign.center,
@@ -152,9 +152,7 @@ class _LoginPageState extends State<LoginPage> {
                       color: navy,
                     ),
                   ),
-
                   const SizedBox(height: 3),
-
                   const Text(
                     'Workforce Time & Attendance System',
                     textAlign: TextAlign.center,
@@ -163,37 +161,32 @@ class _LoginPageState extends State<LoginPage> {
                       color: muted,
                     ),
                   ),
-
                   const SizedBox(height: 48),
-
-                  const FieldLabel('Email Karyawan'),
-
+                  const FieldLabel('Email'),
                   TextField(
                     controller: email,
                     keyboardType: TextInputType.emailAddress,
                     autocorrect: false,
                     decoration: appInputDecoration(
-                      'Contoh: karyawan@perusahaan.com',
+                      'Masukkan email akun',
                       Icons.badge_outlined,
                     ),
                   ),
-
                   const SizedBox(height: 18),
-
                   const FieldLabel('Kata Sandi'),
-
                   TextField(
                     controller: pass,
                     obscureText: obscure,
+                    onSubmitted: (_) {
+                      if (!isLoading) _login();
+                    },
                     decoration: appInputDecoration(
                       'Masukkan kata sandi akun',
                       Icons.lock_outline,
                     ).copyWith(
                       suffixIcon: IconButton(
                         onPressed: () {
-                          setState(() {
-                            obscure = !obscure;
-                          });
+                          setState(() => obscure = !obscure);
                         },
                         icon: Icon(
                           obscure
@@ -204,9 +197,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 10),
-
                   Row(
                     children: [
                       SizedBox(
@@ -214,14 +205,13 @@ class _LoginPageState extends State<LoginPage> {
                         child: Checkbox(
                           value: remember,
                           activeColor: navy,
-                          onChanged: (v) {
+                          onChanged: (value) {
                             setState(() {
-                              remember = v ?? false;
+                              remember = value ?? false;
                             });
                           },
                         ),
                       ),
-
                       const Text(
                         'Ingat Saya',
                         style: TextStyle(
@@ -229,9 +219,7 @@ class _LoginPageState extends State<LoginPage> {
                           color: muted,
                         ),
                       ),
-
                       const Spacer(),
-
                       TextButton(
                         onPressed: () {
                           showAppMessage(
@@ -250,9 +238,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 12),
-
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: navy,
@@ -271,10 +257,7 @@ class _LoginPageState extends State<LoginPage> {
                         color: Colors.white,
                       ),
                     )
-                        : const Icon(
-                      Icons.login_rounded,
-                      size: 18,
-                    ),
+                        : const Icon(Icons.login_rounded, size: 18),
                     label: Text(
                       isLoading
                           ? 'Memeriksa akun...'
@@ -284,58 +267,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                   ),
-
-                  const SizedBox(height: 18),
-
-                  const Row(
-                    children: [
-                      Expanded(child: Divider(color: line)),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'ATAU',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: muted,
-                          ),
-                        ),
-                      ),
-                      Expanded(child: Divider(color: line)),
-                    ],
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF4FAFB),
-                      side: const BorderSide(color: line),
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                    onPressed: () {
-                      showAppMessage(
-                        context,
-                        'Fitur biometrik akan tersedia setelah autentikasi perangkat dikonfigurasi.',
-                      );
-                    },
-                    icon: const Icon(
-                      Icons.fingerprint,
-                      color: navy,
-                    ),
-                    label: const Text(
-                      'Masuk Cepat Biometrik',
-                      style: TextStyle(
-                        color: navy,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-
                   const SizedBox(height: 70),
-
                   Container(
                     padding: const EdgeInsets.all(12),
                     color: const Color(0xFFF7FAFC),
