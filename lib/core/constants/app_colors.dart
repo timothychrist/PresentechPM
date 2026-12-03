@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-const navy = Color(0xFF183AA6);
-const blue = Color(0xFF2449B8);
-const cyan = Color(0xFF35B9D8);
-const bg = Color(0xFFF2FAFA);
-const ink = Color(0xFF17233D);
-const muted = Color(0xFF7C8799);
-const line = Color(0xFFE5EAF1);
-const green = Color(0xFF16A58A);
-const orange = Color(0xFFE6A12A);
-const red = Color(0xFFD94C59);
+// Palet warna diselaraskan dengan src/core/colors.js pada PresentechPPL.
+const navy = Color(0xFF173A7E);
+const blue = Color(0xFF2456C8);
+const cyan = Color(0xFF12A594);
+const bg = Color(0xFFC6DEFD);
+const ink = Color(0xFF14285A);
+const muted = Color(0xFF34497A);
+const line = Color(0xFFC3D6F5);
+const green = Color(0xFF0E8A63);
+const orange = Color(0xFFF7930F);
+const red = Color(0xFFC93545);
