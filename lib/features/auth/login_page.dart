@@ -10,7 +10,10 @@ import 'package:presentech/core/utils/snackbar.dart';
 import 'package:presentech/features/shell/main_shell.dart';
 import 'package:presentech/features/admin/admin_shell.dart';
 import 'package:presentech/features/auth/auth_service.dart';
+import 'package:presentech/features/auth/forgot_password_page.dart';
 import 'package:presentech/features/auth/role_service.dart';
+
+enum _LoginMethod { email, google }
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -25,43 +28,70 @@ class _LoginPageState extends State<LoginPage> {
 
   bool remember = false;
   bool obscure = true;
-  bool isLoading = false;
+  _LoginMethod? loadingMethod;
 
-  Future<void> _login() async {
+  bool get isLoading => loadingMethod != null;
+
+  Future<void> _loginWithEmail() {
     if (email.text.trim().isEmpty || pass.text.isEmpty) {
       showAppMessage(context, 'Email dan password wajib diisi.');
-      return;
+      return Future.value();
     }
 
-    setState(() => isLoading = true);
-
-    try {
-      await AuthService().login(
+    return _signIn(
+      _LoginMethod.email,
+      () => AuthService().login(
         email: email.text.trim(),
         password: pass.text,
-      );
+      ),
+    );
+  }
+
+  Future<void> _loginWithGoogle() {
+    return _signIn(
+      _LoginMethod.google,
+      () => AuthService().loginWithGoogle(),
+    );
+  }
+
+  void _openHome(String role) {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => role == 'admin' ? const AdminShell() : const MainShell(),
+      ),
+    );
+  }
+
+  Future<void> _signIn(
+    _LoginMethod method,
+    Future<UserCredential> Function() action,
+  ) async {
+    if (isLoading) return;
+
+    setState(() => loadingMethod = method);
+
+    var isNewUser = false;
+
+    try {
+      final credential = await action();
+      isNewUser = credential.additionalUserInfo?.isNewUser ?? false;
 
       final role = await RoleService().getCurrentUserRole();
 
       if (!mounted) return;
 
-      if (role == 'admin') {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const AdminShell(),
-          ),
-        );
-      } else {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const MainShell(),
-          ),
-        );
-      }
+      _openHome(role);
+    } on GoogleSignInCancelledException {
+      // Pengguna menutup pilihan akun Google. Tidak perlu pesan.
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
+
+      // Popup Google ditutup pengguna (web).
+      if (e.code == 'popup-closed-by-user' ||
+          e.code == 'cancelled-popup-request') {
+        return;
+      }
 
       String message;
 
@@ -73,6 +103,13 @@ class _LoginPageState extends State<LoginPage> {
           break;
         case 'invalid-email':
           message = 'Format email tidak valid.';
+          break;
+        case 'user-disabled':
+          message = 'Akun ini telah dinonaktifkan.';
+          break;
+        case 'account-exists-with-different-credential':
+          message = 'Email ini sudah terdaftar dengan metode masuk lain. '
+              'Masuk dengan metode tersebut terlebih dahulu.';
           break;
         case 'too-many-requests':
           message = 'Terlalu banyak percobaan. Coba lagi nanti.';
@@ -88,17 +125,24 @@ class _LoginPageState extends State<LoginPage> {
     } catch (e) {
       // Jika login berhasil tetapi data role tidak valid,
       // jangan biarkan akun tertinggal dalam keadaan login.
-      await FirebaseAuth.instance.signOut();
+      // Akun Google yang baru dibuat Firebase juga dihapus agar tidak
+      // menumpuk akun yang tidak terdaftar sebagai karyawan.
+      await AuthService().discardSession(
+        deleteAccount: isNewUser && e is EmployeeNotFoundException,
+      );
 
       if (!mounted) return;
 
       showAppMessage(
         context,
-        'Tidak dapat membuka akun: $e',
+        e is EmployeeNotFoundException
+            ? 'Akun ${e.email ?? '-'} belum terdaftar di PresenTech '
+                '(UID: ${e.uid ?? '-'}). Hubungi administrator HR.'
+            : 'Tidak dapat membuka akun: $e',
       );
     } finally {
       if (mounted) {
-        setState(() => isLoading = false);
+        setState(() => loadingMethod = null);
       }
     }
   }
@@ -178,7 +222,7 @@ class _LoginPageState extends State<LoginPage> {
                     controller: pass,
                     obscureText: obscure,
                     onSubmitted: (_) {
-                      if (!isLoading) _login();
+                      if (!isLoading) _loginWithEmail();
                     },
                     decoration: appInputDecoration(
                       'Masukkan kata sandi akun',
@@ -221,12 +265,18 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       const Spacer(),
                       TextButton(
-                        onPressed: () {
-                          showAppMessage(
-                            context,
-                            'Hubungi administrator HR untuk reset kata sandi.',
-                          );
-                        },
+                        onPressed: isLoading
+                            ? null
+                            : () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ForgotPasswordPage(
+                                      initialEmail: email.text.trim(),
+                                    ),
+                                  ),
+                                );
+                              },
                         child: const Text(
                           'Lupa Kata Sandi?',
                           style: TextStyle(
@@ -247,8 +297,8 @@ class _LoginPageState extends State<LoginPage> {
                         borderRadius: BorderRadius.circular(11),
                       ),
                     ),
-                    onPressed: isLoading ? null : _login,
-                    icon: isLoading
+                    onPressed: isLoading ? null : _loginWithEmail,
+                    icon: loadingMethod == _LoginMethod.email
                         ? const SizedBox(
                       width: 18,
                       height: 18,
@@ -259,12 +309,54 @@ class _LoginPageState extends State<LoginPage> {
                     )
                         : const Icon(Icons.login_rounded, size: 18),
                     label: Text(
-                      isLoading
+                      loadingMethod == _LoginMethod.email
                           ? 'Memeriksa akun...'
                           : 'Masuk ke PresenTech',
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: const [
+                      Expanded(child: Divider(color: line)),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          'atau',
+                          style: TextStyle(fontSize: 10, color: muted),
+                        ),
+                      ),
+                      Expanded(child: Divider(color: line)),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: ink,
+                      minimumSize: const Size.fromHeight(49),
+                      side: const BorderSide(color: line),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                    ),
+                    onPressed: isLoading ? null : _loginWithGoogle,
+                    icon: loadingMethod == _LoginMethod.google
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: navy,
+                            ),
+                          )
+                        : const _GoogleMark(),
+                    label: Text(
+                      loadingMethod == _LoginMethod.google
+                          ? 'Menghubungkan ke Google...'
+                          : 'Masuk dengan Google',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                   const SizedBox(height: 70),
@@ -297,6 +389,24 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Penanda "G" sederhana. Untuk tampilan resmi, ganti dengan logo Google
+/// dari Google Sign-In branding guidelines (aset gambar/SVG).
+class _GoogleMark extends StatelessWidget {
+  const _GoogleMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Text(
+      'G',
+      style: TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w900,
+        color: Color(0xFF4285F4),
       ),
     );
   }

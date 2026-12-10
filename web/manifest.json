@@ -1,6 +1,6 @@
 {
-    "name": "PresenTech",
-    "short_name": "PresenTech",
+    "name": "presentech",
+    "short_name": "presentech",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

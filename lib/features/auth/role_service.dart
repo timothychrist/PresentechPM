@@ -1,9 +1,20 @@
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:presentech/features/auth/employee_lookup.dart';
+
+/// Akun berhasil login di Firebase, tetapi belum punya dokumen di `employees`.
+class EmployeeNotFoundException implements Exception {
+  const EmployeeNotFoundException({this.email, this.uid});
+
+  /// Email dan UID akun yang mencoba masuk, untuk membantu pengecekan data.
+  final String? email;
+  final String? uid;
+
+  @override
+  String toString() => 'Data pengguna tidak ditemukan.';
+}
 
 class RoleService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
   Future<String> getCurrentUserRole() async {
@@ -13,13 +24,10 @@ class RoleService {
       throw Exception('Pengguna belum login.');
     }
 
-    final document = await _firestore
-        .collection('employees')
-        .doc(user.uid)
-        .get();
+    final document = await EmployeeLookup.find(user);
 
-    if (!document.exists) {
-      throw Exception('Data pengguna tidak ditemukan.');
+    if (document == null) {
+      throw EmployeeNotFoundException(email: user.email, uid: user.uid);
     }
 
     final data = document.data()!;

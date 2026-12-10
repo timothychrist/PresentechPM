@@ -1,9 +1,8 @@
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:presentech/features/auth/employee_lookup.dart';
 
 class ProfileService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
   Future<Map<String, dynamic>?> getEmployeeProfile() async {
@@ -13,15 +12,8 @@ class ProfileService {
       throw Exception('Pengguna belum login.');
     }
 
-    final document = await _firestore
-        .collection('employees')
-        .doc(user.uid)
-        .get();
+    final document = await EmployeeLookup.find(user);
 
-    if (!document.exists) {
-      return null;
-    }
-
-    return document.data();
+    return document?.data();
   }
 }

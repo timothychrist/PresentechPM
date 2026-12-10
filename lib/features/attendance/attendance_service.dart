@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:presentech/features/auth/employee_lookup.dart';
 
 class AttendanceService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -35,12 +36,9 @@ class AttendanceService {
 
   // Mengambil nama karyawan dari collection employees.
   Future<String> _getEmployeeName(User user) async {
-    final employeeDocument = await _firestore
-        .collection('employees')
-        .doc(user.uid)
-        .get();
+    final employeeDocument = await EmployeeLookup.find(user);
 
-    if (!employeeDocument.exists) {
+    if (employeeDocument == null) {
       throw Exception('Data karyawan tidak ditemukan.');
     }
 
