@@ -93,3 +93,46 @@ Untuk volume besar disarankan layanan khusus (SendGrid, Mailgun, Amazon SES) via
 - Switch "Notifikasi email" di halaman Profil yang menulis `emailNotifications` (perlu
   Firestore rules yang mengizinkan karyawan mengubah field itu pada dokumennya sendiri).
 - Email ke admin HR untuk keterlambatan atau karyawan yang belum check-in.
+
+---
+
+## 4. Tambah karyawan (halaman admin)
+
+Tab **Karyawan** di halaman admin punya tombol **Tambah Karyawan**. Form-nya (nama, email,
+departemen, jabatan, peran) membuat dua hal sekaligus:
+
+1. akun login di Firebase Authentication, dan
+2. dokumen `employees/{UID}` dengan **ID dokumen = UID akun**, sehingga data selalu cocok dengan login.
+
+Akun dibuat dengan password acak, lalu karyawan menerima email **atur kata sandi** untuk membuat
+password sendiri. Admin tidak perlu mengetahui atau membagikan password.
+
+Catatan teknis:
+- Akun dibuat lewat instance Firebase kedua (`employee-creator`) agar sesi admin tidak terlempar.
+- Jika penyimpanan data gagal, akun yang baru dibuat otomatis dihapus (tidak ada akun yatim).
+- Jika email sudah punya akun login, aplikasi menampilkan petunjuk: buat dokumen di Firestore
+  dengan Document ID = UID akun tersebut.
+
+### Firestore rules
+
+Admin harus boleh menulis ke `employees`. Contoh rules yang aman (sesuaikan dengan yang sudah ada):
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /employees/{uid} {
+      allow read: if request.auth != null;
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}
+```
+
+Rules ini mengharuskan dokumen admin memiliki ID = UID-nya, dan membuat pencarian cadangan via
+email tidak lagi diperlukan untuk akun baru yang dibuat lewat form ini.

@@ -4,6 +4,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:presentech/core/constants/app_colors.dart';
+import 'package:presentech/core/utils/snackbar.dart';
+import 'package:presentech/features/admin/add_employee_page.dart';
+import 'package:presentech/features/admin/employee_admin_service.dart';
 import 'package:presentech/features/auth/login_page.dart';
 
 class AdminShell extends StatefulWidget {
@@ -27,6 +30,24 @@ class _AdminShellState extends State<AdminShell> {
       context,
       MaterialPageRoute(builder: (_) => const LoginPage()),
           (route) => false,
+    );
+  }
+
+  Future<void> _addEmployee() async {
+    final result = await Navigator.push<CreateEmployeeResult>(
+      context,
+      MaterialPageRoute(builder: (_) => const AddEmployeePage()),
+    );
+
+    if (!mounted || result == null) return;
+
+    showAppMessage(
+      context,
+      result.resetEmailSent
+          ? 'Karyawan ditambahkan. Email untuk membuat kata sandi '
+              'dikirim ke ${result.email}.'
+          : 'Karyawan ditambahkan, tetapi email atur kata sandi gagal '
+              'dikirim. Minta karyawan memakai "Lupa Kata Sandi?".',
     );
   }
 
@@ -101,6 +122,15 @@ class _AdminShellState extends State<AdminShell> {
         ],
       )
           : pages[selectedIndex],
+      floatingActionButton: selectedIndex == 1
+          ? FloatingActionButton.extended(
+              backgroundColor: navy,
+              foregroundColor: Colors.white,
+              onPressed: _addEmployee,
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Tambah Karyawan'),
+            )
+          : null,
       bottomNavigationBar: isWide
           ? null
           : NavigationBar(
@@ -359,7 +389,7 @@ class _AdminShellState extends State<AdminShell> {
             .toList();
 
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 90),
           children: [
             const Text(
               'Data Karyawan',
